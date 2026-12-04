@@ -1,0 +1,38 @@
+# GitHub'da yangi Release chiqarilganda paketni PyPI'ga avtomatik yuklaydi.
+# Token kerak emas: PyPI "Trusted Publisher" (OIDC) orqali ishlaydi.
+name: Publish to PyPI
+
+on:
+  release:
+    types: [published]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install build pytest -e .
+      - run: pytest -q
+      - run: python -m build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/7zon-cli
+    permissions:
+      id-token: write   # Trusted Publishing uchun majburiy
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

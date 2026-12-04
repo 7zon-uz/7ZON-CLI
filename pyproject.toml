@@ -1,0 +1,44 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "7zon-cli"
+version = "0.2.2"
+description = "7ZON — terminalda ishlaydigan AI yordamchi: buyruq yozadi, xatolarni tuzatadi, tushuntiradi."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+authors = [{ name = "7ZON Team" }]
+keywords = ["cli", "ai", "terminal", "assistant", "gemini", "claude", "uzbek", "developer-tools"]
+classifiers = [
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Topic :: Software Development",
+  "Topic :: Utilities",
+]
+dependencies = [
+  "typer>=0.15,<0.29",  # 0.29+ pydantic (kompilyatsiya) talab qiladi: Termux uchun cheklangan
+  "rich>=13",
+  # Keychain faqat macOS/Windows'da; boshqa joyda ~/.7zon/secrets.json ishlatiladi (Termux, serverlar)
+  "keyring>=25; sys_platform == 'darwin' or sys_platform == 'win32'",
+]
+
+[project.urls]
+Homepage = "https://github.com/7zon-uz/7ZON-CLI"
+Issues = "https://github.com/7zon-uz/7ZON-CLI/issues"
+
+[project.optional-dependencies]
+claude = ["anthropic>=2.17"]
+dev = ["pytest>=8", "anthropic>=2.17"]
+
+[project.scripts]
+7zon = "zon7.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/zon7"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
