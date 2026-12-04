@@ -1,3 +1,4 @@
+import os
 import pytest
 
 from zon7 import secrets as vault
@@ -41,6 +42,7 @@ def test_normalize():
         vault.normalize("9x")
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows: chmod 600 yo'q, Credential Manager ishlatiladi")
 def test_file_fallback_without_keyring(tmp_path, monkeypatch):
     import os
     import stat

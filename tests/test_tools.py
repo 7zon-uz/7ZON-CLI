@@ -194,7 +194,7 @@ def test_secret_reaches_command_but_not_ai(tmp_path):
 
 
 def test_secret_redacted_in_read_file(tmp_path):
-    (tmp_path / ".env").write_text(f"TOKEN={SECRET}\n")
+    (tmp_path / ".env").write_bytes(f"TOKEN={SECRET}\n".encode())
     runner = make_runner(tmp_path, [SECRET])
     runner("request_secret", {"name": "TOKEN", "prompt": "Token", "remember": False})
     assert runner("read_file", {"path": ".env"})["content"] == "TOKEN=****\n"
@@ -325,3 +325,16 @@ def test_headless_confirm_rules(tmp_path, monkeypatch):
     monkeypatch.setenv("CI_TOKEN", "from-env-123")
     assert r("request_secret", {"name": "CI_TOKEN", "prompt": "x", "remember": False})["available"]
     assert r("request_secret", {"name": "MISSING_TOKEN", "prompt": "x", "remember": False}).get("declined")
+
+
+def test_edit_preserves_line_endings(tmp_path):
+    lf, crlf = tmp_path / "lf.txt", tmp_path / "crlf.txt"
+    lf.write_bytes(b"a\nb\nc\n")
+    crlf.write_bytes(b"a\r\nb\r\nc\r\n")
+    runner = make_runner(tmp_path, ["y", "y", "y"])
+    runner("edit_file", {"path": "lf.txt", "old_text": "b", "new_text": "B"})
+    runner("edit_file", {"path": "crlf.txt", "old_text": "a\nb", "new_text": "a\nB"})
+    assert lf.read_bytes() == b"a\nB\nc\n"
+    assert crlf.read_bytes() == b"a\r\nB\r\nc\r\n"
+    runner("write_file", {"path": "new.txt", "content": "x\ny\n"})
+    assert (tmp_path / "new.txt").read_bytes() == b"x\ny\n"

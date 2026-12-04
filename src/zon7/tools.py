@@ -533,7 +533,9 @@ class ToolRunner:
             return {"declined": True, "message": "The user declined to write this file."}
         self._checkpoint(target)
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(content, encoding="utf-8")
+        # newline="": qator oxirlari aynan berilgandek yoziladi (Windows'da \n → \r\n ga aylanmaydi)
+        with open(target, "w", encoding="utf-8", newline="") as fh:
+            fh.write(content)
         self.console.print(f"[green]✓ yozildi[/] [dim]{target}[/]")
         return {"path": str(target), "written": True, "lines": lines}
 
@@ -579,7 +581,12 @@ class ToolRunner:
         target = self._path(path)
         if not target.is_file():
             return {"error": f"File not found: {target}"}
-        original = target.read_text(encoding="utf-8")
+        # Asl qator oxirlarini (LF yoki CRLF) saqlab qolamiz, butun fayl o'zgarib ketmasin
+        with open(target, encoding="utf-8", newline="") as fh:
+            original = fh.read()
+        if "\r\n" in original and "\r\n" not in old_text:
+            old_text = old_text.replace("\n", "\r\n")
+            new_text = new_text.replace("\n", "\r\n")
         count = original.count(old_text) if old_text else 0
         if count == 0:
             return {"error": "old_text was not found in the file. Read the file again and copy the text exactly."}
@@ -597,7 +604,8 @@ class ToolRunner:
         if not self._confirm("safe"):
             return {"declined": True, "message": "The user declined this edit."}
         self._checkpoint(target)
-        target.write_text(updated, encoding="utf-8")
+        with open(target, "w", encoding="utf-8", newline="") as fh:
+            fh.write(updated)
         self.console.print(f"[green]✓ o'zgartirildi[/] [dim]{target}[/]")
         return {"path": str(target), "edited": True}
 
