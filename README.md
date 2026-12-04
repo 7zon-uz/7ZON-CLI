@@ -18,6 +18,7 @@ Vazifani oddiy so'z bilan ayting: 7ZON buyruqlarni ishga tushiradi, fayl yozadi 
 loyiha bo'ylab qidiradi, rasm va PDF'larni ko'radi, xatolarni tuzatadi. Har bir amaldan oldin ruxsat so'raydi.
 
 [![CI](https://github.com/7zon-uz/7ZON-CLI/actions/workflows/ci.yml/badge.svg)](https://github.com/7zon-uz/7ZON-CLI/actions)
+[![PyPI](https://img.shields.io/pypi/v/7zon-cli)](https://pypi.org/project/7zon-cli/)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![Platformalar](https://img.shields.io/badge/macOS%20·%20Linux%20·%20Windows%20·%20Termux-ishlaydi-orange)
 ![License](https://img.shields.io/badge/license-MIT-green)
@@ -60,12 +61,12 @@ brew install python
 brew install pipx && pipx ensurepath
 ```
 ```bash
-pipx install https://github.com/7zon-uz/7ZON-CLI/archive/refs/heads/main.zip
+pipx install 7zon-cli
 ```
 <details><summary>pipx'siz o'rnatish</summary>
 
 ```bash
-python3 -m pip install --user https://github.com/7zon-uz/7ZON-CLI/archive/refs/heads/main.zip
+python3 -m pip install --user 7zon-cli
 ```
 </details>
 
@@ -92,7 +93,7 @@ pipx ensurepath
 
 **2. 7ZON'ni o'rnating:**
 ```bash
-pipx install https://github.com/7zon-uz/7ZON-CLI/archive/refs/heads/main.zip
+pipx install 7zon-cli
 ```
 
 **3. Terminalni qayta oching** va tekshiring:
@@ -115,7 +116,7 @@ winget install --id Python.Python.3.13 -e
 
 **2. PowerShell'ni yopib, qayta oching** va 7ZON'ni o'rnating:
 ```bash
-py -m pip install --user https://github.com/7zon-uz/7ZON-CLI/archive/refs/heads/main.zip
+py -m pip install --user 7zon-cli
 ```
 
 **3. Tekshiring:**
@@ -137,7 +138,7 @@ py -m pip install --user https://github.com/7zon-uz/7ZON-CLI/archive/refs/heads/
 pkg update -y && pkg install -y python
 ```
 ```bash
-pip install https://github.com/7zon-uz/7ZON-CLI/archive/refs/heads/main.zip
+pip install 7zon-cli
 ```
 
 Yoki tayyor skript bilan o'rnating:
@@ -264,9 +265,9 @@ Ruxsat berasizmi?  (↑/↓ tanlash, Enter tasdiqlash)
 
 | | Yangilash | O'chirish |
 |---|---|---|
-| pipx (macOS / Linux) | `pipx install --force https://github.com/7zon-uz/7ZON-CLI/archive/refs/heads/main.zip` | `pipx uninstall 7zon-cli` |
-| Windows | `py -m pip install --user --upgrade https://github.com/7zon-uz/7ZON-CLI/archive/refs/heads/main.zip` | `py -m pip uninstall 7zon-cli` |
-| Termux | `pip install --upgrade https://github.com/7zon-uz/7ZON-CLI/archive/refs/heads/main.zip` | `pip uninstall 7zon-cli` |
+| pipx (macOS / Linux) | `pipx upgrade 7zon-cli` | `pipx uninstall 7zon-cli` |
+| Windows | `py -m pip install --user --upgrade 7zon-cli` | `py -m pip uninstall 7zon-cli` |
+| Termux | `pip install --upgrade 7zon-cli` | `pip uninstall 7zon-cli` |
 
 Sozlamalar `~/.config/7zon/` papkasida, ishchi fayllar esa `~/.7zon/` papkasida turadi. 7ZON'ni butunlay o'chirish uchun bu papkalarni ham o'chiring.
 
@@ -304,7 +305,7 @@ Xato topsangiz yoki taklifingiz bo'lsa, [Issue oching](https://github.com/7zon-u
 **7ZON CLI** is an AI agent for your terminal. Describe a task in plain words (Uzbek, English or Russian) and it runs commands, writes and edits files, searches your project, looks at images and PDFs, and fixes errors. It asks before every action using an arrow-key menu, and secrets are typed into a hidden prompt the AI never sees. It works on macOS, Linux, Windows (PowerShell) and Android (Termux), and needs only pure-Python dependencies.
 
 ```bash
-pipx install https://github.com/7zon-uz/7ZON-CLI/archive/refs/heads/main.zip   # Windows: py -m pip install --user <same URL>
+pipx install 7zon-cli          # Windows: py -m pip install --user 7zon-cli
 7zon config set-key          # free Gemini key: https://aistudio.google.com/apikey
 7zon config set lang en
 7zon                         # start the agent
