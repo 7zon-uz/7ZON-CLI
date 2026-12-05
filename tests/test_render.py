@@ -21,13 +21,24 @@ def test_wrap_keeps_full_html():
 def test_render_png_uses_headless_browser(tmp_path):
     seen = {}
 
-    def fake_run(args, **kw):
-        seen["args"] = args
-        shot = next(a for a in args if a.startswith("--screenshot=")).split("=", 1)[1]
-        Path(shot).write_bytes(b"\x89PNG")
-        return type("P", (), {"stderr": ""})()
+    class FakeProc:
+        def __init__(self, args, **kw):
+            seen["args"] = args
+            shot = next(a for a in args if a.startswith("--screenshot=")).split("=", 1)[1]
+            Path(shot).write_bytes(b"\x89PNG")
+            self.killed = False
 
-    out = render.render_png(SVG, tmp_path / "a" / "logo.png", 512, 256, browser="chrome", run=fake_run)
+        def poll(self):  # Windows'dagidek: fayl tayyor, lekin jarayon hali ochiq
+            return None
+
+        def kill(self):
+            seen["killed"] = True
+
+        def wait(self, timeout=None):
+            return 0
+
+    out = render.render_png(SVG, tmp_path / "a" / "logo.png", 512, 256, browser="chrome", popen=FakeProc)
+    assert seen["killed"]
     assert out.read_bytes() == b"\x89PNG"
     assert "--headless=new" in seen["args"] and "--window-size=512,256" in seen["args"]
 

@@ -11,6 +11,7 @@ import platform
 import shutil
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 RENDER_TIMEOUT = 90
@@ -68,31 +69,58 @@ def wrap(source: str, width: int, height: int) -> str:
     )
 
 
+def _wait_for_png(proc: subprocess.Popen, shot: Path, timeout: float) -> bool:
+    """PNG tayyor bo'lguncha kutadi.
+
+    Windows'da brauzerning yordamchi jarayonlari (crashpad) skrinshotdan keyin ham ochiq qolishi mumkin,
+    shuning uchun jarayon tugashini emas, faylning yozilib bo'lishini kuzatamiz.
+    """
+    deadline = time.monotonic() + timeout
+    last_size = -1
+    while time.monotonic() < deadline:
+        size = shot.stat().st_size if shot.exists() else 0
+        if size > 0 and size == last_size:
+            return True
+        if proc.poll() is not None:
+            return shot.exists() and shot.stat().st_size > 0
+        last_size = size
+        time.sleep(0.3)
+    return False
+
+
 def render_png(source: str, out: Path, width: int, height: int, browser: str | None = None,
-               run=subprocess.run) -> Path:
+               popen=subprocess.Popen, timeout: float = RENDER_TIMEOUT) -> Path:
     """Sahifani headless brauzerda ochib, aniq width x height PNG skrinshot oladi."""
     browser = browser or find_browser()
     if not browser:
         raise RenderError("Chrome, Edge yoki Chromium topilmadi.")
     out.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="7zon-render-") as tmp:
-        page = Path(tmp) / "page.html"
+    tmp = Path(tempfile.mkdtemp(prefix="7zon-render-"))
+    try:
+        page = tmp / "page.html"
         page.write_text(wrap(source, width, height), encoding="utf-8")
-        shot = Path(tmp) / "shot.png"
+        shot = tmp / "shot.png"
         args = [
             browser, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--mute-audio",
             "--no-first-run", "--no-default-browser-check", "--disable-extensions",
-            f"--user-data-dir={Path(tmp) / 'profile'}",
+            "--disable-crash-reporter", "--disable-breakpad",
+            f"--user-data-dir={tmp / 'profile'}",
             "--default-background-color=00000000", "--force-device-scale-factor=1",
-            "--virtual-time-budget=4000",  # animatsiya va shriftlar yuklanib bo'lsin
             f"--window-size={width},{height}", f"--screenshot={shot}", page.as_uri(),
         ]
+        proc = popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
-            proc = run(args, capture_output=True, text=True, timeout=RENDER_TIMEOUT)
-        except subprocess.TimeoutExpired:
-            raise RenderError("Brauzer render qilishga ulgurmadi (90 s).") from None
-        if not shot.exists() or shot.stat().st_size == 0:
-            detail = (getattr(proc, "stderr", "") or "").strip().splitlines()[-3:]
-            raise RenderError("Brauzer rasmni saqlamadi. " + " ".join(detail))
-        shutil.move(str(shot), out)
+            ok = _wait_for_png(proc, shot, timeout)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                try:
+                    proc.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    pass
+        if not ok:
+            raise RenderError(f"Brauzer rasmni saqlamadi ({Path(browser).name}, {int(timeout)} s).")
+        shutil.copyfile(shot, out)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
     return out
