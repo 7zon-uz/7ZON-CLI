@@ -298,6 +298,46 @@ def _headless(task: str, yolo: bool) -> None:
         _fail(str(e))
 
 
+KEY_ENV = {"gemini": ("GEMINI_API_KEY", "GOOGLE_API_KEY"), "claude": ("ANTHROPIC_API_KEY",)}
+KEY_URL = {"gemini": "https://aistudio.google.com/apikey", "claude": "https://console.anthropic.com"}
+
+
+def _has_key(cfg: dict[str, Any]) -> bool:
+    name = cfg.get("provider", "gemini")
+    if any(os.environ.get(e) for e in KEY_ENV.get(name, ())):
+        return True
+    return bool(cfg.get(config.KEY_FIELDS.get(name, "")))
+
+
+def _is_set_key_line(line: str) -> bool:
+    """Chat ichida yozilgan '7zon config set-key' yoki '/key' ni taniydi."""
+    words = line.strip().lower().split()
+    return words[:1] == ["/key"] or words[:3] == ["7zon", "config", "set-key"]
+
+
+def _prompt_key(cfg: dict[str, Any], name: str | None = None) -> bool:
+    """Kalitni yashirin so'raydi va saqlaydi. Saqlansa True."""
+    import getpass
+
+    name = name or cfg.get("provider", "gemini")
+    field = config.KEY_FIELDS[name]
+    console.print(f"[bold]{name.capitalize()} API kalit[/] kerak. Olish: [cyan]{KEY_URL[name]}[/]\n"
+                  "[dim]Kalitni qo'ying (Ctrl+V yoki sichqonchaning o'ng tugmasi) va Enter bosing. "
+                  "Yozganingiz ekranda ko'rinmaydi, bu normal.[/]")
+    try:
+        key = getpass.getpass(f"{name.capitalize()} API kalit: ").strip()
+    except (EOFError, KeyboardInterrupt):
+        console.print()
+        return False
+    if not key:
+        console.print("[yellow]Kalit kiritilmadi.[/]")
+        return False
+    config.set_value(field, key)
+    cfg[field] = key
+    console.print(f"[green]✓ Kalit saqlandi:[/] {config.config_path()}")
+    return True
+
+
 def _chat_session(yolo: bool = False) -> None:
     cfg = config.load()
     try:
@@ -306,6 +346,8 @@ def _chat_session(yolo: bool = False) -> None:
         _fail(str(e))
     banner.render(console, __version__, cfg, prov)
     banner.tips(console)
+    if not _has_key(cfg) and menu.is_interactive():
+        _prompt_key(cfg)
     agent, runner = _build_agent(cfg, yolo=yolo)
     if yolo:
         console.print("[yellow]⚡ YOLO rejimi: oddiy amallar so'ralmaydi (xavfli amallar baribir so'raladi).[/]")
@@ -327,8 +369,17 @@ def _chat_session(yolo: bool = False) -> None:
             continue
         if question.lower() in EXIT_WORDS or question.lower() in ("/exit", "/quit"):
             break
+        if _is_set_key_line(question):
+            # Foydalanuvchi buyruqni chat ichiga yozdi: kalitni shu yerning o'zida yashirin so'raymiz
+            which = "claude" if "claude" in question.lower() else None
+            if _prompt_key(cfg, which):
+                agent, runner = _build_agent(cfg, yolo=yolo)
+            continue
         if question.startswith("/"):
             _slash_command(question, agent, runner, thinking)
+            continue
+        if not _has_key(cfg):
+            err.print("[bold red]Xato:[/] API kalit hali kiritilmagan. Shu yerga [cyan]/key[/] deb yozing.")
             continue
         console.print(prefix)
         try:
@@ -346,6 +397,7 @@ SLASH_HELP = """[bold]Buyruqlar:[/]
   [cyan]/compress[/]  uzun suhbatni qisqa xulosaga aylantirish
   [cyan]/memory[/]    eslab qolingan faktlar va loyiha qoidalari (7ZON.md)
   [cyan]/undo[/]      7ZON qilgan oxirgi fayl o'zgarishini qaytarish
+  [cyan]/key[/]       API kalitni kiritish yoki almashtirish (yashirin)
   [cyan]/yolo[/]      ruxsat so'rashni yoqish/o'chirish (xavfli amallar baribir so'raladi)
   [cyan]/exit[/]      chiqish"""
 

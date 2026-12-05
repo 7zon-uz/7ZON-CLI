@@ -33,7 +33,7 @@ FALLBACK_MODELS = (
 )
 TIMEOUT = 90  # soniya
 ENV_KEYS = ("GEMINI_API_KEY", "GOOGLE_API_KEY")
-KEY_HINT = "Kalitni https://aistudio.google.com/apikey dan oling va kiriting: 7zon config set-key"
+KEY_HINT = "Kalitni https://aistudio.google.com/apikey dan oling va kiriting: 7zon config set-key (7ZON chatining ichida: /key)"
 BLOCK_REASONS = ("SAFETY", "PROHIBITED", "BLOCKLIST", "SPII")
 
 

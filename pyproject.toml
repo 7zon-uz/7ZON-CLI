@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "7zon-cli"
-version = "0.2.2"
+version = "0.2.3"
 description = "7ZON — terminalda ishlaydigan AI yordamchi: buyruq yozadi, xatolarni tuzatadi, tushuntiradi."
 readme = "README.md"
 license = "MIT"

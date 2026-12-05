@@ -165,6 +165,8 @@ curl -fsSL https://raw.githubusercontent.com/7zon-uz/7ZON-CLI/main/install-termu
 7zon config set-key
 ```
 
+> 💡 Bu buyruq **terminalning o'zida** (PowerShell, Terminal, Termux) yoziladi, `Siz ›` chatining ichida emas. Agar 7ZON ochiq bo'lsa, kalit yo'qligida u o'zi so'raydi. Chat ichida istalgan vaqtda **`/key`** deb yozib kalitni almashtirish ham mumkin.
+
 Yoki muhit o'zgaruvchisi orqali bering:
 
 | Tizim | Buyruq |
@@ -221,6 +223,7 @@ Ruxsat berasizmi?  (↑/↓ tanlash, Enter tasdiqlash)
 | `/compress` | Uzun suhbatni qisqa xulosaga aylantirish (bu avtomatik ham bajariladi) |
 | `/memory` | Eslab qolingan ma'lumotlar (`7ZON.md`) |
 | `/clear` | Suhbatni tozalash |
+| `/key` | API kalitni kiritish yoki almashtirish (yashirin) |
 | `/yolo` | Oddiy amallar uchun ruxsat so'ramaslik |
 | `/exit` | Chiqish |
 

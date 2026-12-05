@@ -1,7 +1,7 @@
 import pytest
 from typer.testing import CliRunner
 
-from zon7 import cli
+from zon7 import cli, config
 
 runner = CliRunner()
 
@@ -149,6 +149,7 @@ class FakeAgent:
 
 
 def test_chat_one_turn(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
     monkeypatch.setattr(cli.ai, "make_agent", lambda *a, **k: FakeAgent())
     result = runner.invoke(cli.app, ["chat"], input="salom\nexit\n")
     assert result.exit_code == 0
@@ -221,3 +222,70 @@ def test_headless_prompt(monkeypatch):
     assert agent.sent == ["papka yarat"] and "Javob" in result.output
     assert "████" not in result.output  # logo chiqmaydi
     assert "Headless mode" in made["system"]
+
+
+# ---------------------------------------------------------------- kalitni chat ichida kiritish
+
+@pytest.mark.parametrize("line,expected", [
+    ("7zon config set-key", True),
+    ('7zon config set-key "abc"', True),
+    ("7ZON Config Set-Key --provider claude", True),
+    ("/key", True),
+    ("config set-key", False),
+    ("kalitni qanday olaman?", False),
+])
+def test_is_set_key_line(line, expected):
+    assert cli._is_set_key_line(line) is expected
+
+
+def test_has_key(monkeypatch):
+    for e in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
+        monkeypatch.delenv(e, raising=False)
+    assert cli._has_key({"provider": "gemini"}) is False
+    assert cli._has_key({"provider": "gemini", "gemini_api_key": "x"}) is True
+    monkeypatch.setenv("GEMINI_API_KEY", "y")
+    assert cli._has_key({"provider": "gemini"}) is True
+
+
+def test_prompt_key_saves_hidden(monkeypatch):
+    import getpass
+
+    monkeypatch.setattr(getpass, "getpass", lambda prompt="": "  SECRET123  ")
+    cfg = {"provider": "gemini"}
+    assert cli._prompt_key(cfg) is True
+    assert cfg["gemini_api_key"] == "SECRET123"
+    assert config.load()["gemini_api_key"] == "SECRET123"
+
+
+def test_prompt_key_empty(monkeypatch):
+    import getpass
+
+    monkeypatch.setattr(getpass, "getpass", lambda prompt="": "")
+    cfg = {"provider": "gemini"}
+    assert cli._prompt_key(cfg) is False
+    assert "gemini_api_key" not in cfg
+
+
+def test_chat_without_key_points_to_key_command(monkeypatch):
+    for e in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
+        monkeypatch.delenv(e, raising=False)
+    monkeypatch.setattr(cli.ai, "make_agent", lambda *a, **k: FakeAgent())
+    result = runner.invoke(cli.app, ["chat"], input="salom\nexit\n")
+    assert result.exit_code == 0
+    assert "/key" in result.output
+    assert "Javob" not in result.output
+
+
+def test_set_key_typed_inside_chat(monkeypatch):
+    import getpass
+
+    for e in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
+        monkeypatch.delenv(e, raising=False)
+    monkeypatch.setattr(getpass, "getpass", lambda prompt="": "NEWKEY")
+    monkeypatch.setattr(cli.ai, "make_agent", lambda *a, **k: FakeAgent())
+    result = runner.invoke(cli.app, ["chat"], input="7zon config set-key\nsalom\nexit\n")
+    assert result.exit_code == 0
+    assert "Kalit saqlandi" in result.output
+    assert "Javob" in result.output
+    assert "NEWKEY" not in result.output
+    assert config.load()["gemini_api_key"] == "NEWKEY"
