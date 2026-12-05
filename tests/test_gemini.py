@@ -210,3 +210,12 @@ def test_compress_replaces_history(monkeypatch):
     assert agent.compress()
     assert len(agent.contents) == 2 and "Xulosa: papka yaratildi." in agent.contents[0]["parts"][0]["text"]
     assert agent.size() < 200
+
+
+def test_html_400_means_bad_key():
+    from zon7.common import AIError
+    from zon7.providers import gemini
+
+    with pytest.raises(AIError, match="/key"):
+        with gemini.friendly_errors():
+            raise gemini.GeminiError(400, "", "<html><title>Error 400 (Bad Request)!!1</title></html> []")

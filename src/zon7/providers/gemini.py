@@ -18,6 +18,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+from zon7 import config
 from zon7.common import COMMAND_SCHEMA, AIError
 
 API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
@@ -90,7 +91,8 @@ def _api_key(cfg: dict[str, Any]) -> str:
     for name in ENV_KEYS:
         if os.environ.get(name):
             return os.environ[name]
-    key = cfg.get("gemini_api_key")
+    # Eski versiyada ortiqcha belgilar bilan saqlangan kalitlar ham ishlasin
+    key = config.clean_key(cfg.get("gemini_api_key") or "")
     if not key:
         raise AIError(f"Gemini API kalit topilmadi. {KEY_HINT}")
     return key
@@ -121,6 +123,10 @@ def friendly_errors() -> Iterator[None]:
         text = f"{e.status} {e.message}"
         if e.code in (401, 403) or "API_KEY" in text or "API key" in text:
             raise AIError(f"Gemini API kalit noto'g'ri yoki ruxsat yo'q. {KEY_HINT}") from None
+        if e.code == 400 and "<html" in e.message.lower():
+            # Google sarlavhadagi kalitni o'qiy olmasa JSON emas, HTML qaytaradi
+            raise AIError("API kalit noto'g'ri formatda saqlangan (ortiqcha belgilar bor). "
+                          "Chat ichida /key deb yozib, kalitni qaytadan kiriting.") from None
         if e.code == 404:
             raise AIError("Model topilmadi. Tekshiring: 7zon config show") from None
         if e.code == 429:

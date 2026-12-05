@@ -74,6 +74,32 @@ def set_value(key: str, value: str) -> None:
     save(data)
 
 
+_INVISIBLE = {"\u200b", "\u200c", "\u200d", "\u2060", "\ufeff", "\xa0"}
+
+
+def clean_key(value: str) -> str:
+    """Joylangan API kalitdan ortiqcha narsalarni olib tashlaydi.
+
+    Windows'da Ctrl+V ba'zan ko'rinmas belgi (\\x16) qoldiradi; odamlar kalitni qo'shtirnoq
+    yoki "GEMINI_API_KEY=" bilan birga joylashi ham mumkin. Bunday kalitni Google rad etadi.
+    """
+    key = "".join(ch for ch in value if ch.isprintable() and ch not in _INVISIBLE and not ch.isspace())
+    if "=" in key and key.split("=", 1)[0].isupper():
+        key = key.split("=", 1)[1]  # GEMINI_API_KEY=... -> ...
+    return key.strip("\"'`")
+
+
+def key_problem(key: str) -> str | None:
+    """Kalit yaroqsiz ko'rinsa, sababini qaytaradi."""
+    if not key:
+        return "Kalit bo'sh."
+    if not key.isascii():
+        return "Kalitda lotin harflari va raqamlardan boshqa belgilar bor. Kalitni qaytadan nusxalang."
+    if len(key) < 20:
+        return "Kalit juda qisqa. To'liq nusxalanganini tekshiring."
+    return None
+
+
 def mask(secret: str | None) -> str:
     if not secret:
         return "—"

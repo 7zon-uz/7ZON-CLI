@@ -325,12 +325,16 @@ def _prompt_key(cfg: dict[str, Any], name: str | None = None) -> bool:
                   "[dim]Kalitni qo'ying (Ctrl+V yoki sichqonchaning o'ng tugmasi) va Enter bosing. "
                   "Yozganingiz ekranda ko'rinmaydi, bu normal.[/]")
     try:
-        key = getpass.getpass(f"{name.capitalize()} API kalit: ").strip()
+        key = config.clean_key(getpass.getpass(f"{name.capitalize()} API kalit: "))
     except (EOFError, KeyboardInterrupt):
         console.print()
         return False
     if not key:
         console.print("[yellow]Kalit kiritilmadi.[/]")
+        return False
+    problem = config.key_problem(key)
+    if problem:
+        err.print(f"[bold red]Xato:[/] {problem} Qayta urinish: [cyan]/key[/]")
         return False
     config.set_value(field, key)
     cfg[field] = key
@@ -482,9 +486,10 @@ def config_set_key(
     name = provider or cfg["provider"]
     if name not in config.KEY_FIELDS:
         _fail("Provayder: gemini yoki claude")
-    key = typer.prompt(f"{name.capitalize()} API kalit", hide_input=True).strip()
-    if not key:
-        _fail("Kalit bo'sh.")
+    key = config.clean_key(typer.prompt(f"{name.capitalize()} API kalit", hide_input=True))
+    problem = config.key_problem(key)
+    if problem:
+        _fail(problem)
     config.set_value(config.KEY_FIELDS[name], key)
     console.print(f"[green]✓ Saqlandi:[/] {config.config_path()} (faqat sizga o'qish ruxsati bilan)")
 
