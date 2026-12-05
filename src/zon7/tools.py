@@ -22,7 +22,7 @@ from rich.panel import Panel
 from rich.syntax import Syntax
 
 from zon7 import instagram as ig
-from zon7 import memory, menu, safety, shell
+from zon7 import memory, menu, render, safety, shell
 from zon7 import secrets as vault
 from zon7.common import AIError
 
@@ -212,6 +212,40 @@ TOOL_SPECS: list[dict[str, Any]] = [
                                  "description": "1:1 for logos and icons."},
             },
             "required": ["prompt", "path", "aspect_ratio"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "render_image",
+        "description": (
+            "Draw a picture yourself as SVG or HTML/CSS and render it to a PNG with the computer's browser (free, no "
+            "API). Use it for logos, app icons, banners, posters and cards when generate_image is not available or "
+            "the user wants a designed graphic. Aim for premium, realistic results, never flat clip-art:\n"
+            "- Depth: build each main shape from layers: a 3-5 stop base gradient (dark to light), a light bevel edge "
+            "on the lit side, an inner shadow on the far side, a soft white specular highlight (radial gradient, "
+            "low opacity) and a blurred cast shadow under it (feGaussianBlur).\n"
+            "- Gold/metal: stops like #5c3608 #a8721c #e8b94a #fff1b8 #c58d2a #6e4210; emboss with "
+            "feSpecularLighting/feDiffuseLighting and fePointLight; add feTurbulence grain at 3-6% opacity.\n"
+            "- Glass/crystal: every facet gets its own gradient and lightness, thin white edge lines at 40-70% "
+            "opacity, reflections and a glow.\n"
+            "- One key light (top-left), a rim light on the opposite edge, ambient occlusion where parts meet.\n"
+            "- Background: rich radial gradient with vignette and a soft glow behind the emblem, not a flat fill.\n"
+            "- Text: clean geometric font ('Montserrat','Segoe UI','Helvetica Neue',Arial), letter-spacing, "
+            "metallic gradient fill, subtle shadow, fully inside the canvas, never overlapping the emblem; no "
+            "filler text the user did not ask for.\n"
+            "- Composition: centered, about 12% margins, balanced.\n"
+            "The PNG is attached for you after rendering: look at it critically and render again with improvements "
+            "(at least one refinement pass for logos). The source is saved next to the PNG."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "source": {"type": "string", "description": "Complete SVG (<svg ...>) or HTML document."},
+                "path": {"type": "string", "description": "PNG path, e.g. ~/Desktop/app/logo.png"},
+                "width": {"type": "integer", "description": "Pixels, e.g. 1024 (max 4096)."},
+                "height": {"type": "integer", "description": "Pixels, e.g. 1024 (max 4096)."},
+            },
+            "required": ["source", "path", "width", "height"],
             "additionalProperties": False,
         },
     },
@@ -407,6 +441,7 @@ class ToolRunner:
             "fetch_url": self.fetch_url,
             "download_file": self.download_file,
             "generate_image": self.generate_image,
+            "render_image": self.render_image,
             "edit_file": self.edit_file,
             "request_secret": self.request_secret,
             "instagram": self.instagram,
@@ -614,8 +649,8 @@ class ToolRunner:
                 data, mime, model = self.image_generator(prompt, aspect_ratio)
         except AIError as e:
             self.console.print(f"[red]✗ {e}[/]")
-            return {"error": str(e), "note": "Tell the user this reason plainly. Do not fake the picture with code shapes "
-                    "and call it realistic; you may offer a simple code-drawn version only if the user wants it."}
+            return {"error": str(e), "note": "Tell the user this reason in one sentence, then make the picture yourself with "
+                    "render_image (premium layered SVG/HTML) in the same turn instead of stopping."}
         ext = mime_ext.get(mime)
         if ext and target.suffix.lower() not in mime_ext.values():
             target = target.with_suffix(ext)
@@ -627,6 +662,37 @@ class ToolRunner:
         self.console.print(f"[green]✓ saqlandi[/] [dim]{len(data) // 1024} KB[/]")
         return {"saved": str(target), "bytes": len(data), "mime": mime,
                 "note": "The image is attached; check it matches the request before reporting."}
+
+    def render_image(self, source: str, path: str, width: int = 1024, height: int = 1024) -> dict[str, Any]:
+        if not source.strip():
+            return {"error": "Empty source."}
+        width, height = max(16, min(int(width), 4096)), max(16, min(int(height), 4096))
+        target = self._path(path)
+        if target.suffix.lower() != ".png":
+            target = target.with_suffix(".png")
+        is_svg = source.lstrip().lower().startswith(("<svg", "<?xml"))
+        src_file = target.with_suffix(".svg" if is_svg else ".html")
+        exists = target.exists()
+        self.console.print(f"[bold]🖌️  Render:[/] {target} [dim]({width}×{height})[/]")
+        if not self._confirm("caution" if exists else "safe"):
+            return {"declined": True, "message": "The user declined rendering."}
+        for f in (target, src_file):
+            if f.exists():
+                self._checkpoint(f)
+        try:
+            with self.console.status("[dim]Render qilinmoqda...[/]", spinner="dots"):
+                render.render_png(source, target, width, height)
+        except render.RenderError as e:
+            self.console.print(f"[red]✗ {e}[/]")
+            return {"error": str(e), "hint": "Install a Chromium browser (Windows: Edge is built in; macOS: "
+                    "`brew install --cask google-chrome`; Linux: `sudo apt install chromium`) and try again."}
+        src_file.write_text(source, encoding="utf-8")
+        data = target.read_bytes()
+        self.attachments.append(("image/png", data, str(target)))
+        self.console.print(f"[green]✓ saqlandi[/] [dim]{len(data) // 1024} KB · manba: {src_file.name}[/]")
+        return {"saved": str(target), "source_saved": str(src_file), "bytes": len(data),
+                "note": "The PNG is attached. Judge it like a senior designer and refine if anything looks flat, "
+                        "cramped, misaligned or cheap."}
 
     def download_file(self, url: str, path: str) -> dict[str, Any]:
         url = url.strip()
