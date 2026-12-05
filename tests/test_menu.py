@@ -31,3 +31,39 @@ def test_arrow_ctrl_c(monkeypatch, capsys):
     with pytest.raises(KeyboardInterrupt):
         menu.select_arrows("?", ["a", "b"])
     assert "\x1b[?25h" in capsys.readouterr().out  # kursor qaytariladi
+
+
+# ---------------------------------------------------------------- Windows yashirin kiritish
+
+def _run_reader(keys, clip=""):
+    from zon7 import menu
+
+    it = iter(keys)
+    out = []
+    value = menu._read_secret_windows("Kalit: ", lambda: next(it), lambda: clip, out.append)
+    return value, "".join(out)
+
+
+def test_windows_secret_ctrl_v_pastes_clipboard():
+    value, shown = _run_reader(["\x16", "\r"], clip="AQ.secret_key_123\r\n")
+    assert value == "AQ.secret_key_123"
+    assert "secret" not in shown
+    assert "•" * len("AQ.secret_key_123") in shown
+
+
+def test_windows_secret_typed_and_backspace():
+    value, shown = _run_reader(["a", "b", "x", "\x08", "c", "\r"])
+    assert value == "abc"
+    assert "abc" not in shown
+
+
+def test_windows_secret_right_click_paste_arrives_as_keys():
+    value, _ = _run_reader(list("KEY123") + ["\r"])
+    assert value == "KEY123"
+
+
+def test_windows_secret_ctrl_c():
+    import pytest
+
+    with pytest.raises(KeyboardInterrupt):
+        _run_reader(["a", "\x03"])

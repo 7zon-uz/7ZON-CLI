@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import sys
 from collections.abc import Callable, Sequence
+from typing import Any
 
 ORANGE = "\x1b[1;38;2;255;172;60m"
 DIM = "\x1b[2m"
@@ -160,3 +161,94 @@ def choose(
         if answer == str(i + 1) or answer in aliases:
             return i
     return len(options) - 1
+
+
+# --------------------------------------------------------------------------- yashirin kiritish
+
+def _windows_clipboard() -> str:
+    """Windows clipboard matni (qo'shimcha kutubxonasiz)."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+        kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+        user32.GetClipboardData.restype = wintypes.HANDLE
+        kernel32.GlobalLock.argtypes = [wintypes.HGLOBAL]
+        kernel32.GlobalLock.restype = ctypes.c_void_p
+        kernel32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+        if not user32.OpenClipboard(None):
+            return ""
+        try:
+            handle = user32.GetClipboardData(13)  # CF_UNICODETEXT
+            if not handle:
+                return ""
+            ptr = kernel32.GlobalLock(handle)
+            if not ptr:
+                return ""
+            try:
+                return ctypes.wstring_at(ptr)
+            finally:
+                kernel32.GlobalUnlock(handle)
+        finally:
+            user32.CloseClipboard()
+    except Exception:
+        return ""
+
+
+def _read_secret_windows(prompt: str, getch: Callable[[], str], clipboard: Callable[[], str],
+                         write: Callable[[str], Any]) -> str:
+    """Windows konsolida yashirin kiritish: Ctrl+V va o'ng tugma bilan joylash ishlaydi.
+
+    Oddiy getpass cmd.exe'da Ctrl+V'ni kalit o'rniga ko'rinmas \\x16 belgi sifatida o'qiydi.
+    Har bir belgi o'rniga • chiqariladi, shunda joylash ishlagani ko'rinib turadi.
+    """
+    write(prompt)
+    chars: list[str] = []
+    while True:
+        ch = getch()
+        if ch in ("\r", "\n"):
+            break
+        if ch == "\x03":
+            write("\n")
+            raise KeyboardInterrupt
+        if ch == "\x1a" and not chars:  # Ctrl+Z
+            write("\n")
+            raise EOFError
+        if ch in ("\x00", "\xe0"):  # strelka va F tugmalari: ikkinchi belgini tashlaymiz
+            getch()
+            continue
+        if ch == "\x08":  # Backspace
+            if chars:
+                chars.pop()
+                write("\b \b")
+            continue
+        added = clipboard() if ch == "\x16" else ch  # Ctrl+V
+        added = "".join(c for c in added if c.isprintable())
+        chars.extend(added)
+        write("•" * len(added))
+    write("\n")
+    return "".join(chars)
+
+
+def read_secret(prompt: str) -> str:
+    """Parol yoki API kalitni ekranga chiqarmay o'qiydi (Windows'da joylash ham ishlaydi)."""
+    if os.name == "nt" and is_interactive():
+        import msvcrt
+
+        def write(s: str) -> None:
+            sys.stdout.write(s)
+            sys.stdout.flush()
+
+        return _read_secret_windows(prompt, msvcrt.getwch, _windows_clipboard, write)
+    try:
+        piped = not sys.stdin.isatty()
+    except (AttributeError, ValueError):
+        piped = True
+    if piped:  # pipe yoki test: yashiradigan ekran yo'q, qatorni oddiy o'qiymiz
+        sys.stdout.write(prompt)
+        sys.stdout.flush()
+        return sys.stdin.readline().rstrip("\r\n")
+    import getpass
+
+    return getpass.getpass(prompt)

@@ -250,7 +250,7 @@ def test_has_key(monkeypatch):
 def test_prompt_key_saves_hidden(monkeypatch):
     import getpass
 
-    monkeypatch.setattr(getpass, "getpass", lambda prompt="": "  SECRET123_long_test_key_000  ")
+    monkeypatch.setattr(cli.menu, "read_secret", lambda prompt="": "  SECRET123_long_test_key_000  ")
     cfg = {"provider": "gemini"}
     assert cli._prompt_key(cfg) is True
     assert cfg["gemini_api_key"] == "SECRET123_long_test_key_000"
@@ -260,7 +260,7 @@ def test_prompt_key_saves_hidden(monkeypatch):
 def test_prompt_key_empty(monkeypatch):
     import getpass
 
-    monkeypatch.setattr(getpass, "getpass", lambda prompt="": "")
+    monkeypatch.setattr(cli.menu, "read_secret", lambda prompt="": "")
     cfg = {"provider": "gemini"}
     assert cli._prompt_key(cfg) is False
     assert "gemini_api_key" not in cfg
@@ -281,7 +281,7 @@ def test_set_key_typed_inside_chat(monkeypatch):
 
     for e in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
         monkeypatch.delenv(e, raising=False)
-    monkeypatch.setattr(getpass, "getpass", lambda prompt="": "NEWKEY_long_test_key_00000")
+    monkeypatch.setattr(cli.menu, "read_secret", lambda prompt="": "NEWKEY_long_test_key_00000")
     monkeypatch.setattr(cli.ai, "make_agent", lambda *a, **k: FakeAgent())
     result = runner.invoke(cli.app, ["chat"], input="7zon config set-key\nsalom\nexit\n")
     assert result.exit_code == 0
@@ -289,3 +289,9 @@ def test_set_key_typed_inside_chat(monkeypatch):
     assert "Javob" in result.output
     assert "NEWKEY_long_test_key_00000" not in result.output
     assert config.load()["gemini_api_key"] == "NEWKEY_long_test_key_00000"
+
+
+def test_junk_saved_key_counts_as_missing(monkeypatch):
+    for e in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
+        monkeypatch.delenv(e, raising=False)
+    assert cli._has_key({"provider": "gemini", "gemini_api_key": "\x16"}) is False

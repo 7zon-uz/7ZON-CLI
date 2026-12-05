@@ -6,7 +6,6 @@ Har bir o'zgartiruvchi amal (buyruq, fayl yozish) foydalanuvchi tasdig'idan keyi
 from __future__ import annotations
 
 import difflib
-import getpass
 import html
 import os
 import re
@@ -263,14 +262,14 @@ class ToolRunner:
         console: Console,
         ask: Callable[[str], str],
         cwd: Path | None = None,
-        secret_input: Callable[[str], str] = getpass.getpass,
+        secret_input: Callable[[str], str] | None = None,
         load_saved_secrets: bool = True,
         headless: bool = False,
     ) -> None:
         self.headless = headless  # -p rejimi: savol berib bo'lmaydi
         self.console = console
         self.ask = ask  # oddiy qator kiritish (menyu terminal bo'lmaganda ishlatadi)
-        self.secret_input = secret_input  # yashirin kiritish: yozilgan belgilar ekranda ko'rinmaydi
+        self.secret_input = secret_input or menu.read_secret  # yashirin kiritish: yozilgan belgilar ekranda ko'rinmaydi
         self.cwd = (cwd or Path.cwd()).resolve()
         self.auto_approve = False  # "Barchasiga ruxsat" tanlangandan keyin xavfli bo'lmagan amallar so'ralmaydi
         # Maxfiy qiymatlar: faqat shu jarayon xotirasida va buyruqlar muhitida, AI'ga hech qachon bormaydi

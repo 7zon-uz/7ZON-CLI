@@ -306,7 +306,8 @@ def _has_key(cfg: dict[str, Any]) -> bool:
     name = cfg.get("provider", "gemini")
     if any(os.environ.get(e) for e in KEY_ENV.get(name, ())):
         return True
-    return bool(cfg.get(config.KEY_FIELDS.get(name, "")))
+    # Eski versiya ko'rinmas belgini kalit sifatida saqlagan bo'lishi mumkin
+    return bool(config.clean_key(cfg.get(config.KEY_FIELDS.get(name, "")) or ""))
 
 
 def _is_set_key_line(line: str) -> bool:
@@ -317,15 +318,13 @@ def _is_set_key_line(line: str) -> bool:
 
 def _prompt_key(cfg: dict[str, Any], name: str | None = None) -> bool:
     """Kalitni yashirin so'raydi va saqlaydi. Saqlansa True."""
-    import getpass
-
     name = name or cfg.get("provider", "gemini")
     field = config.KEY_FIELDS[name]
     console.print(f"[bold]{name.capitalize()} API kalit[/] kerak. Olish: [cyan]{KEY_URL[name]}[/]\n"
                   "[dim]Kalitni qo'ying (Ctrl+V yoki sichqonchaning o'ng tugmasi) va Enter bosing. "
-                  "Yozganingiz ekranda ko'rinmaydi, bu normal.[/]")
+                  "Kalit ekranda ochiq ko'rinmaydi, bu normal.[/]")
     try:
-        key = config.clean_key(getpass.getpass(f"{name.capitalize()} API kalit: "))
+        key = config.clean_key(menu.read_secret(f"{name.capitalize()} API kalit: "))
     except (EOFError, KeyboardInterrupt):
         console.print()
         return False
@@ -486,7 +485,7 @@ def config_set_key(
     name = provider or cfg["provider"]
     if name not in config.KEY_FIELDS:
         _fail("Provayder: gemini yoki claude")
-    key = config.clean_key(typer.prompt(f"{name.capitalize()} API kalit", hide_input=True))
+    key = config.clean_key(menu.read_secret(f"{name.capitalize()} API kalit (Ctrl+V yoki o'ng tugma bilan joylang, keyin Enter): "))
     problem = config.key_problem(key)
     if problem:
         _fail(problem)
@@ -503,10 +502,9 @@ def secret_add(name: str = typer.Argument(..., help="Masalan: INSTAGRAM_PASSWORD
         key = vault.normalize(name)
     except vault.SecretError as e:
         _fail(str(e))
-    import getpass
 
     try:
-        value = getpass.getpass(f"{key} (ekranda ko'rinmaydi): ")
+        value = menu.read_secret(f"{key} (ekranda ko'rinmaydi): ")
     except (KeyboardInterrupt, EOFError):
         console.print("\n[dim]Bekor qilindi.[/]")
         raise typer.Exit(130)
