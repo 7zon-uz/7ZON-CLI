@@ -108,7 +108,10 @@ def render_png(source: str, out: Path, width: int, height: int, browser: str | N
             "--default-background-color=00000000", "--force-device-scale-factor=1",
             f"--window-size={width},{height}", f"--screenshot={shot}", page.as_uri(),
         ]
-        proc = popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # Windows: brauzerni konsoldan ajratamiz, aks holda chiqish faylga yo'naltirilganda (pytest, `> log.txt`)
+        # Edge skrinshotni yozmay osilib qoladi
+        extra = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)} if os.name == "nt" else {}
+        proc = popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **extra)
         try:
             ok = _wait_for_png(proc, shot, timeout)
         finally:
