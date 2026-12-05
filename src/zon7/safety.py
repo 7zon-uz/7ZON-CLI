@@ -28,13 +28,15 @@ CAUTION_PATTERNS = [
     (r"\bkill(all)?\b|\bpkill\b", "jarayonlarni to'xtatadi"),
     (r"\bchmod\b|\bchown\b", "ruxsatlarni o'zgartiradi"),
     (r"\bmv\b", "fayllarni ko'chiradi yoki ustidan yozadi"),
-    (r"(^|[^>])>(?!>)\s*\S", "faylning ustidan yozadi"),
+    (r"(^|[^>=\-])>(?![>=])\s*\S", "faylning ustidan yozadi"),
     (r"\b(npm|pnpm|yarn|pip|brew|apt(-get)?|dnf|pacman)\s+(uninstall|remove|purge)\b", "paketni o'chiradi"),
     (r"\bdocker\s+(system\s+prune|rm|rmi|volume\s+rm)\b", "Docker resurslarini o'chiradi"),
     (r"\bgit\s+(clean|checkout\s+--|restore)\b", "lokal o'zgarishlarni bekor qiladi"),
 ]
 
 
+REDIRECT_PATTERN = CAUTION_PATTERNS[5][0]
+QUOTED = re.compile(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"")
 HARMLESS_REDIRECTS = re.compile(r"(\d*|&)>>?\s*/dev/null\b|\d*>&\d+|<\s*/dev/null\b")
 
 
@@ -48,8 +50,11 @@ def assess(command: str) -> tuple[str, list[str]]:
         return "danger", reasons
     # Zararsiz yo'naltirishlar (chiqishni yashirish, stderr→stdout) faylni o'zgartirmaydi
     harmless = HARMLESS_REDIRECTS.sub(" ", command)
+    # Qo'shtirnoq ichidagi matn (masalan, python -c '...' kodi) yo'naltirish emas: "a > b" taqqoslash, "->" strelka
+    unquoted = QUOTED.sub("''", harmless)
     for pattern, reason in CAUTION_PATTERNS:
-        if re.search(pattern, harmless, re.IGNORECASE):
+        text = unquoted if pattern == REDIRECT_PATTERN else harmless
+        if re.search(pattern, text, re.IGNORECASE):
             reasons.append(reason)
     return ("caution" if reasons else "safe"), reasons
 

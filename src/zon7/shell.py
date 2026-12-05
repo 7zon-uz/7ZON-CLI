@@ -42,7 +42,8 @@ def argv(command: str, marker: str | None = None, interactive: bool = False, ps:
             # UTF-8 chiqish va rang kodlarisiz oddiy matn (PowerShell 7.2+ da $PSStyle bor)
             script = ("[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
                       "$OutputEncoding = [System.Text.Encoding]::UTF8; "
-                      "if ($PSStyle) { $PSStyle.OutputRendering = 'PlainText' }\n" + command)
+                      "if ($PSStyle) { $PSStyle.OutputRendering = 'PlainText' }; "
+                      "$PSNativeCommandArgumentPassing = 'Standard'\n" + command)
             if marker:
                 script += (
                     "\n$__7zon_ok = $?"

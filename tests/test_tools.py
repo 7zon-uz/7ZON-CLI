@@ -338,3 +338,64 @@ def test_edit_preserves_line_endings(tmp_path):
     assert crlf.read_bytes() == b"a\r\nB\r\nc\r\n"
     runner("write_file", {"path": "new.txt", "content": "x\ny\n"})
     assert (tmp_path / "new.txt").read_bytes() == b"x\ny\n"
+
+
+# ---------------------------------------------------------------- download_file
+
+import http.server  # noqa: E402
+import threading  # noqa: E402
+
+
+@pytest.fixture
+def file_server():
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            if self.path == "/pic.jpg":
+                body, ctype = b"\xff\xd8\xff" + b"0" * 2048, "image/jpeg"
+            elif self.path == "/page":
+                body, ctype = b"<html>hi</html>", "text/html"
+            else:
+                self.send_response(404)
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_port}"
+    srv.shutdown()
+
+
+def test_download_file_saves_into_new_folder(tmp_path, file_server):
+    r = make_runner(tmp_path, ["y"])
+    out = r("download_file", {"url": f"{file_server}/pic.jpg", "path": "rasul damas/damas_1.jpg"})
+    saved = tmp_path / "rasul damas" / "damas_1.jpg"
+    assert out["saved"] == str(saved.resolve())
+    assert saved.read_bytes().startswith(b"\xff\xd8\xff")
+    assert out["content_type"] == "image/jpeg"
+
+
+def test_download_file_404_says_url_is_made_up(tmp_path, file_server):
+    r = make_runner(tmp_path, ["y"])
+    out = r("download_file", {"url": f"{file_server}/nope.jpg", "path": "x.jpg"})
+    assert "404" in out["error"] and "real URLs" in out["error"]
+    assert not (tmp_path / "x.jpg").exists()
+
+
+def test_download_file_warns_on_html(tmp_path, file_server):
+    r = make_runner(tmp_path, ["y"])
+    out = r("download_file", {"url": f"{file_server}/page", "path": "p.jpg"})
+    assert "warning" in out
+
+
+def test_child_python_gets_utf8(tmp_path):
+    r = make_runner(tmp_path, [])
+    env = r._env()
+    assert env["PYTHONIOENCODING"] == "utf-8" and env["PYTHONUTF8"] == "1"

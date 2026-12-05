@@ -28,7 +28,12 @@ WINDOWS_NOTE = (
     "Windows notes: commands run in PowerShell. Write PowerShell syntax, not bash: join commands with `;` "
     "(Windows PowerShell 5.1 has no `&&`), use $env:NAME for environment variables, New-Item -ItemType Directory, "
     "Get-ChildItem, Remove-Item, Copy-Item, Test-Path, Invoke-WebRequest; open links with `Start-Process URL`; "
-    "install software with `winget install --id ID -e --accept-source-agreements --accept-package-agreements`."
+    "install software with `winget install --id ID -e --accept-source-agreements --accept-package-agreements`. "
+    "Never pass code with quotes to `python -c` (Windows PowerShell strips the inner double quotes and the code "
+    "breaks): write the script with write_file into ~/.7zon/scripts and run it with `python PATH`. "
+    "The 7ZON venv's tools are in ~/.7zon/venv/Scripts (python.exe, pip.exe), not venv/bin. "
+    "Save files from the internet with the download_file tool. The Desktop path is "
+    "[Environment]::GetFolderPath('Desktop') (it can be inside OneDrive)."
 )
 
 

@@ -62,3 +62,25 @@ def test_harmless_redirects_are_safe(cmd):
 
 def test_real_overwrite_still_caution():
     assert assess("echo x > /dev/null; echo y > notes.txt")[0] == "caution"
+
+
+# ---------------------------------------------------------------- qo'shtirnoq ichidagi ">" yo'naltirish emas
+
+def test_python_code_with_arrow_and_comparison_is_not_overwrite():
+    from zon7 import safety
+
+    cmd = """python -c 'print(f"Downloading {u} -> {p}")\nif count > 6: pass'"""
+    assert "faylning ustidan yozadi" not in safety.assess(cmd)[1]
+
+
+def test_real_redirect_still_flagged():
+    from zon7 import safety
+
+    assert "faylning ustidan yozadi" in safety.assess("echo salom > notes.txt")[1]
+    assert "faylning ustidan yozadi" in safety.assess('echo "a > b" > out.txt')[1]
+
+
+def test_powershell_arrow_ops_not_flagged():
+    from zon7 import safety
+
+    assert safety.assess("Get-Process | Where-Object { $_.CPU -gt 10 }")[0] == "safe"

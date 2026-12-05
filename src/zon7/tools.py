@@ -36,6 +36,8 @@ MAX_ATTACH_BYTES = 15_000_000
 VIEWABLE = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
             ".webp": "image/webp", ".pdf": "application/pdf"}
 FETCH_TIMEOUT = 20
+DOWNLOAD_TIMEOUT = 60
+MAX_DOWNLOAD_BYTES = 100_000_000
 CWD_MARKER = "__7ZON_CWD__"
 # Rang va kursor kodlari: ekranda axlat bo'lib ko'rinmasin va AI'ga bormasin
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)")
@@ -171,6 +173,26 @@ TOOL_SPECS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "download_file",
+        "description": (
+            "Save a file from a public URL (picture, PDF, archive, dataset) to a path on disk. Creates missing "
+            "folders. Use only URLs you got from a tool result (an API answer or a page you read); never guess "
+            "or make up file URLs. For pictures of a topic use the Wikimedia Commons API with fetch_url first: "
+            "https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=QUERY&gsrnamespace=6"
+            "&gsrlimit=20&prop=imageinfo&iiprop=url|mime&iiurlwidth=1280&format=json and then download each "
+            "imageinfo thumburl (or url). Check the returned content_type; HTML means it was not the file."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "url": {"type": "string", "description": "Direct http(s) URL of the file."},
+                "path": {"type": "string", "description": "Where to save it, e.g. ~/Desktop/folder/photo1.jpg"},
+            },
+            "required": ["url", "path"],
+            "additionalProperties": False,
+        },
+    },
+    {
         "name": "glob",
         "description": (
             "Find files by name pattern, newest first, e.g. \"**/*.py\", \"src/**/*.tsx\", \"*.md\". "
@@ -294,6 +316,9 @@ class ToolRunner:
 
     def _env(self) -> dict[str, str]:
         env = dict(os.environ)
+        # Windows'da Python skriptlari emoji/o'zbekcha matnni cp1251 bilan chiqara olmay yiqiladi
+        env.setdefault("PYTHONIOENCODING", "utf-8")
+        env.setdefault("PYTHONUTF8", "1")
         env.update(self.secrets)
         return env
 
@@ -355,6 +380,7 @@ class ToolRunner:
             "write_file": self.write_file,
             "list_directory": self.list_directory,
             "fetch_url": self.fetch_url,
+            "download_file": self.download_file,
             "edit_file": self.edit_file,
             "request_secret": self.request_secret,
             "instagram": self.instagram,
@@ -547,6 +573,43 @@ class ToolRunner:
             entries.append(child.name + ("/" if child.is_dir() else ""))
         self.console.print(f"[dim]📁 ko'rildi: {target}[/]")
         return {"path": str(target), "entries": entries}
+
+    def download_file(self, url: str, path: str) -> dict[str, Any]:
+        url = url.strip()
+        if not re.match(r"^https?://", url, re.IGNORECASE):
+            return {"error": "Only http(s) URLs are supported."}
+        target = self._path(path)
+        exists = target.exists()
+        self.console.print(f"[bold]⬇️  Yuklab olish:[/] [cyan]{url}[/]\n   → {target}")
+        if exists:
+            self.console.print("[yellow]⚠ bu fayl bor, ustidan yoziladi[/]")
+        if not self._confirm("caution" if exists else "safe"):
+            return {"declined": True, "message": "The user declined this download."}
+        request = urllib.request.Request(url, headers={
+            # Wikimedia kabi saytlar tushunarli User-Agent talab qiladi
+            "User-Agent": "7zon-cli/1.0 (https://github.com/7zon-uz/7ZON-CLI)", "Accept": "*/*"})
+        try:
+            with urllib.request.urlopen(request, timeout=DOWNLOAD_TIMEOUT) as resp:
+                data = resp.read(MAX_DOWNLOAD_BYTES + 1)
+                ctype = resp.headers.get("Content-Type", "")
+        except urllib.error.HTTPError as e:
+            msg = "HTTP 404: this URL does not exist; get real URLs from an API or page first" if e.code == 404 \
+                else f"HTTP {e.code}"
+            self.console.print(f"[red]✗ {msg.split(':')[0]}[/]")
+            return {"error": msg}
+        except (urllib.error.URLError, TimeoutError) as e:
+            return {"error": f"Could not open URL: {getattr(e, 'reason', e)}"}
+        if len(data) > MAX_DOWNLOAD_BYTES:
+            return {"error": f"File is larger than {MAX_DOWNLOAD_BYTES // 1_000_000} MB; download it with a command."}
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if exists:
+            self._checkpoint(target)
+        target.write_bytes(data)
+        self.console.print(f"[green]✓ saqlandi[/] [dim]{len(data) // 1024} KB, {ctype or '?'}[/]")
+        result: dict[str, Any] = {"saved": str(target), "bytes": len(data), "content_type": ctype}
+        if "html" in ctype.lower():
+            result["warning"] = "The server returned an HTML page, not the file. Use a direct file URL."
+        return result
 
     def fetch_url(self, url: str) -> dict[str, Any]:
         url = url.strip()
