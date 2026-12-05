@@ -88,9 +88,37 @@ def _wait_for_png(proc: subprocess.Popen, shot: Path, timeout: float) -> bool:
     return False
 
 
+def _attempt(browser: str, page: Path, shot: Path, profile: Path, width: int, height: int, popen,
+             timeout: float) -> bool:
+    args = [
+        browser, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--mute-audio",
+        "--no-first-run", "--no-default-browser-check", "--disable-extensions",
+        "--disable-crash-reporter", "--disable-breakpad",
+        f"--user-data-dir={profile}",
+        "--default-background-color=00000000", "--force-device-scale-factor=1",
+        f"--window-size={width},{height}", f"--screenshot={shot}", page.as_uri(),
+    ]
+    # Windows: brauzerni konsoldan ajratamiz, aks holda chiqish faylga yo'naltirilganda (pytest, `> log.txt`)
+    # Edge skrinshotni yozmay osilib qoladi
+    extra = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)} if os.name == "nt" else {}
+    proc = popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **extra)
+    try:
+        return _wait_for_png(proc, shot, timeout)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                pass
+
+
 def render_png(source: str, out: Path, width: int, height: int, browser: str | None = None,
-               popen=subprocess.Popen, timeout: float = RENDER_TIMEOUT) -> Path:
-    """Sahifani headless brauzerda ochib, aniq width x height PNG skrinshot oladi."""
+               popen=subprocess.Popen, timeout: float = RENDER_TIMEOUT, attempts: int = 2) -> Path:
+    """Sahifani headless brauzerda ochib, aniq width x height PNG skrinshot oladi.
+
+    Edge ba'zan (kamdan-kam) skrinshotsiz osilib qoladi: shunda yangi profil bilan yana urinamiz.
+    """
     browser = browser or find_browser()
     if not browser:
         raise RenderError("Chrome, Edge yoki Chromium topilmadi.")
@@ -99,31 +127,12 @@ def render_png(source: str, out: Path, width: int, height: int, browser: str | N
     try:
         page = tmp / "page.html"
         page.write_text(wrap(source, width, height), encoding="utf-8")
-        shot = tmp / "shot.png"
-        args = [
-            browser, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--mute-audio",
-            "--no-first-run", "--no-default-browser-check", "--disable-extensions",
-            "--disable-crash-reporter", "--disable-breakpad",
-            f"--user-data-dir={tmp / 'profile'}",
-            "--default-background-color=00000000", "--force-device-scale-factor=1",
-            f"--window-size={width},{height}", f"--screenshot={shot}", page.as_uri(),
-        ]
-        # Windows: brauzerni konsoldan ajratamiz, aks holda chiqish faylga yo'naltirilganda (pytest, `> log.txt`)
-        # Edge skrinshotni yozmay osilib qoladi
-        extra = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)} if os.name == "nt" else {}
-        proc = popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **extra)
-        try:
-            ok = _wait_for_png(proc, shot, timeout)
-        finally:
-            if proc.poll() is None:
-                proc.kill()
-                try:
-                    proc.wait(timeout=10)
-                except subprocess.TimeoutExpired:
-                    pass
-        if not ok:
-            raise RenderError(f"Brauzer rasmni saqlamadi ({Path(browser).name}, {int(timeout)} s).")
-        shutil.copyfile(shot, out)
+        per_try = timeout / attempts
+        for n in range(attempts):
+            shot = tmp / f"shot{n}.png"
+            if _attempt(browser, page, shot, tmp / f"profile{n}", width, height, popen, per_try):
+                shutil.copyfile(shot, out)
+                return out
+        raise RenderError(f"Brauzer rasmni saqlamadi ({Path(browser).name}, {int(timeout)} s).")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    return out

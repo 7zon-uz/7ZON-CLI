@@ -75,3 +75,27 @@ def test_render_tool_saves_png_and_source(tmp_path, monkeypatch):
     assert Path(out["saved"]).name == "logo.png"
     assert (tmp_path / "app" / "logo.svg").read_text() == SVG
     assert r.pop_attachments()[0][0] == "image/png"
+
+
+def test_render_png_retries_after_a_hang(tmp_path):
+    calls = []
+
+    class Proc:
+        def __init__(self, args, **kw):
+            calls.append(args)
+            if len(calls) == 2:  # birinchisi osilib qoldi, ikkinchisi rasmni yozadi
+                shot = next(a for a in args if a.startswith("--screenshot=")).split("=", 1)[1]
+                Path(shot).write_bytes(b"\x89PNG")
+
+        def poll(self):
+            return None
+
+        def kill(self):
+            pass
+
+        def wait(self, timeout=None):
+            return 0
+
+    out = render.render_png(SVG, tmp_path / "r.png", 10, 10, browser="edge", popen=Proc, timeout=2)
+    assert out.read_bytes() == b"\x89PNG" and len(calls) == 2
+    assert calls[0] != calls[1]  # har urinishga yangi profil
