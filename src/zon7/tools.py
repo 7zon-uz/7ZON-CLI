@@ -24,6 +24,7 @@ from rich.syntax import Syntax
 from zon7 import instagram as ig
 from zon7 import memory, menu, safety, shell
 from zon7 import secrets as vault
+from zon7.common import AIError
 
 MAX_OUTPUT_CHARS = 20_000
 MAX_READ_BYTES = 200_000
@@ -193,6 +194,28 @@ TOOL_SPECS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "generate_image",
+        "description": (
+            "Create a new picture with an image-generation AI and save it: logos, icons, illustrations, banners, "
+            "photorealistic or 3D renders. Use it whenever the user wants a picture to be made (a logo, a "
+            "premium/3D/realistic image); never draw such pictures with code shapes. Write a detailed English "
+            "prompt: subject, style (e.g. photorealistic 3D render, PBR materials, studio lighting, soft shadows, "
+            "reflections), colours, composition, background, and the exact text to show in quotes. After saving, "
+            "look at the result (it is attached for you) and regenerate with a better prompt if it is not good."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "prompt": {"type": "string", "description": "Detailed English description of the picture."},
+                "path": {"type": "string", "description": "Where to save, e.g. ~/Desktop/app/logo.png"},
+                "aspect_ratio": {"type": "string", "enum": ["1:1", "16:9", "9:16", "4:3", "3:4"],
+                                 "description": "1:1 for logos and icons."},
+            },
+            "required": ["prompt", "path", "aspect_ratio"],
+            "additionalProperties": False,
+        },
+    },
+    {
         "name": "glob",
         "description": (
             "Find files by name pattern, newest first, e.g. \"**/*.py\", \"src/**/*.tsx\", \"*.md\". "
@@ -300,6 +323,8 @@ class ToolRunner:
         self.attachments: list[tuple[str, bytes, str]] = []  # (mime, baytlar, yo'l) — model ko'radigan fayllar
         self.instagram_http: Any = ig.default_http  # testlarda almashtiriladi
         self.temp_upload: Any = ig.upload_temp
+        # (prompt, nisbat) -> (baytlar, mime, model); cli Gemini kaliti bilan ulaydi
+        self.image_generator: Callable[[str, str], tuple[bytes, str, str]] | None = None
 
     @staticmethod
     def prepare_workspace(home: Path | None = None) -> Path:
@@ -381,6 +406,7 @@ class ToolRunner:
             "list_directory": self.list_directory,
             "fetch_url": self.fetch_url,
             "download_file": self.download_file,
+            "generate_image": self.generate_image,
             "edit_file": self.edit_file,
             "request_secret": self.request_secret,
             "instagram": self.instagram,
@@ -573,6 +599,34 @@ class ToolRunner:
             entries.append(child.name + ("/" if child.is_dir() else ""))
         self.console.print(f"[dim]📁 ko'rildi: {target}[/]")
         return {"path": str(target), "entries": entries}
+
+    def generate_image(self, prompt: str, path: str, aspect_ratio: str = "1:1") -> dict[str, Any]:
+        if self.image_generator is None:
+            return {"error": "Image generation needs a Gemini API key (7zon config set-key --provider gemini)."}
+        target = self._path(path)
+        mime_ext = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}
+        exists = target.exists()
+        self.console.print(f"[bold]🎨 Rasm yaratish:[/] {target}\n[dim]{prompt[:300]}[/]")
+        if not self._confirm("caution" if exists else "safe"):
+            return {"declined": True, "message": "The user declined image generation."}
+        try:
+            with self.console.status("[dim]Rasm chizilmoqda (20–60 soniya)...[/]", spinner="dots"):
+                data, mime, model = self.image_generator(prompt, aspect_ratio)
+        except AIError as e:
+            self.console.print(f"[red]✗ {e}[/]")
+            return {"error": str(e), "note": "Tell the user this reason plainly. Do not fake the picture with code shapes "
+                    "and call it realistic; you may offer a simple code-drawn version only if the user wants it."}
+        ext = mime_ext.get(mime)
+        if ext and target.suffix.lower() not in mime_ext.values():
+            target = target.with_suffix(ext)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if target.exists():
+            self._checkpoint(target)
+        target.write_bytes(data)
+        self.attachments.append((mime, data, str(target)))  # model natijani ko'rib baholaydi
+        self.console.print(f"[green]✓ saqlandi[/] [dim]{len(data) // 1024} KB[/]")
+        return {"saved": str(target), "bytes": len(data), "mime": mime,
+                "note": "The image is attached; check it matches the request before reporting."}
 
     def download_file(self, url: str, path: str) -> dict[str, Any]:
         url = url.strip()

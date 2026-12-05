@@ -219,3 +219,34 @@ def test_html_400_means_bad_key():
     with pytest.raises(AIError, match="/key"):
         with gemini.friendly_errors():
             raise gemini.GeminiError(400, "", "<html><title>Error 400 (Bad Request)!!1</title></html> []")
+
+
+def test_generate_image_falls_back_and_reports_billing(monkeypatch):
+    from zon7.common import AIError
+    from zon7.providers import gemini
+
+    tried = []
+
+    def fake_post(url, key, body, stream=False):
+        tried.append(url.rsplit("/", 1)[1])
+        raise gemini.GeminiError(429, "RESOURCE_EXHAUSTED", "quota")
+
+    monkeypatch.setattr(gemini, "_http_post", fake_post)
+    with pytest.raises(AIError, match="Billing"):
+        gemini.generate_image({"gemini_api_key": "k" * 30}, "logo")
+    assert len(tried) == len(gemini.IMAGE_MODELS)
+
+
+def test_generate_image_returns_bytes(monkeypatch):
+    import base64
+
+    from zon7.providers import gemini
+
+    def fake_post(url, key, body, stream=False):
+        assert body["generationConfig"]["imageConfig"]["aspectRatio"] == "16:9"
+        return {"candidates": [{"content": {"parts": [{"text": "ok"}, {"inlineData": {
+            "mimeType": "image/png", "data": base64.b64encode(b"IMG").decode()}}]}}]}
+
+    monkeypatch.setattr(gemini, "_http_post", fake_post)
+    assert gemini.generate_image({"gemini_api_key": "k" * 30}, "logo", "16:9") == (b"IMG", "image/png",
+                                                                                  gemini.IMAGE_MODELS[0])

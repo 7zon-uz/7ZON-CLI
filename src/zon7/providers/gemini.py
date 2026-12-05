@@ -385,3 +385,44 @@ class Agent:
             # Xato yoki Ctrl+C: tarixni so'rovdan oldingi holatga qaytaramiz
             del self.contents[start:]
             raise
+
+
+# --------------------------------------------------------------------------- rasm yaratish
+
+IMAGE_MODELS = ("gemini-3-pro-image", "gemini-3.1-flash-image", "gemini-2.5-flash-image")
+BILLING_HINT = (
+    "Rasm yaratish Google'ning bepul tarifida yopiq (limit 0). Yoqish uchun: https://aistudio.google.com "
+    "→ Billing → loyihangizga to'lov kartasini ulang (har bir rasm pullik, narxi AI Studio'da ko'rsatiladi)."
+)
+
+
+def generate_image(cfg: dict[str, Any], prompt: str, aspect_ratio: str = "1:1") -> tuple[bytes, str, str]:
+    """Gemini rasm modeli bilan rasm yaratadi: (baytlar, mime, model). Eng sifatli modeldan boshlanadi."""
+    key = _api_key(cfg)
+    body = {
+        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+        "generationConfig": {"responseModalities": ["IMAGE", "TEXT"], "imageConfig": {"aspectRatio": aspect_ratio}},
+    }
+    quota_blocked = False
+    last: GeminiError | None = None
+    for model in IMAGE_MODELS:
+        try:
+            data = _http_post(f"{API_BASE}/{model}:generateContent", key, body)
+        except GeminiError as e:
+            last = e
+            if e.code == 429:
+                quota_blocked = True
+                continue
+            if e.code in (404, 500, 502, 503, 504):
+                continue
+            raise
+        for cand in data.get("candidates", []):
+            for part in (cand.get("content") or {}).get("parts", []):
+                inline = part.get("inlineData")
+                if inline and inline.get("data"):
+                    return base64.b64decode(inline["data"]), inline.get("mimeType", "image/png"), model
+        reason = (data.get("candidates") or [{}])[0].get("finishReason", "") or "sabab noma'lum"
+        raise AIError(f"Model rasm qaytarmadi ({reason}). So'rovni boshqacha yozib ko'ring.")
+    if quota_blocked:
+        raise AIError(BILLING_HINT)
+    raise AIError(f"Rasm yaratib bo'lmadi: {last}")

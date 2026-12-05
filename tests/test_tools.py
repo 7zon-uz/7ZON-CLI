@@ -399,3 +399,37 @@ def test_child_python_gets_utf8(tmp_path):
     r = make_runner(tmp_path, [])
     env = r._env()
     assert env["PYTHONIOENCODING"] == "utf-8" and env["PYTHONUTF8"] == "1"
+
+
+# ---------------------------------------------------------------- generate_image
+
+def test_generate_image_saves_and_attaches(tmp_path):
+    r = make_runner(tmp_path, ["y"])
+    calls = []
+    r.image_generator = lambda prompt, ratio: calls.append((prompt, ratio)) or (b"\x89PNG fake", "image/png", "m")
+    out = r("generate_image", {"prompt": "premium 3D logo", "path": "app/logo", "aspect_ratio": "1:1"})
+    saved = tmp_path / "app" / "logo.png"
+    assert out["saved"] == str(saved.resolve())
+    assert saved.read_bytes() == b"\x89PNG fake"
+    assert calls == [("premium 3D logo", "1:1")]
+    assert r.pop_attachments()[0][0] == "image/png"
+
+
+def test_generate_image_billing_error_is_reported(tmp_path):
+    from zon7.common import AIError
+
+    r = make_runner(tmp_path, ["y"])
+
+    def blocked(prompt, ratio):
+        raise AIError("Rasm yaratish Google'ning bepul tarifida yopiq")
+
+    r.image_generator = blocked
+    out = r("generate_image", {"prompt": "x", "path": "logo.png", "aspect_ratio": "1:1"})
+    assert "bepul tarifida" in out["error"]
+    assert not (tmp_path / "logo.png").exists()
+
+
+def test_generate_image_without_key(tmp_path):
+    r = make_runner(tmp_path, [])
+    out = r("generate_image", {"prompt": "x", "path": "logo.png", "aspect_ratio": "1:1"})
+    assert "Gemini API key" in out["error"]

@@ -269,6 +269,10 @@ def chat() -> None:
 
 def _build_agent(cfg: dict, headless: bool = False, yolo: bool = False) -> tuple[Any, Any]:
     runner = tools.ToolRunner(console, console.input, headless=headless)
+    if _gemini_key_available(cfg):
+        from zon7.providers import gemini as _gemini
+
+        runner.image_generator = lambda prompt, ratio: _gemini.generate_image(cfg, prompt, ratio)
     runner.auto_approve = yolo
     try:
         tools.ToolRunner.prepare_workspace()
@@ -308,6 +312,10 @@ def _has_key(cfg: dict[str, Any]) -> bool:
         return True
     # Eski versiya ko'rinmas belgini kalit sifatida saqlagan bo'lishi mumkin
     return bool(config.clean_key(cfg.get(config.KEY_FIELDS.get(name, "")) or ""))
+
+
+def _gemini_key_available(cfg: dict[str, Any]) -> bool:
+    return _has_key({**cfg, "provider": "gemini"})
 
 
 def _is_set_key_line(line: str) -> bool:
