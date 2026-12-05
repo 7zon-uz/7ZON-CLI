@@ -229,10 +229,11 @@ def test_generate_image_falls_back_and_reports_billing(monkeypatch):
 
     def fake_post(url, key, body, stream=False):
         tried.append(url.rsplit("/", 1)[1])
-        raise gemini.GeminiError(429, "RESOURCE_EXHAUSTED", "quota")
+        raise gemini.GeminiError(429, "RESOURCE_EXHAUSTED",
+                                 'quota [{"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]')
 
     monkeypatch.setattr(gemini, "_http_post", fake_post)
-    with pytest.raises(AIError, match="Billing"):
+    with pytest.raises(AIError, match="BEPUL tarifda"):
         gemini.generate_image({"gemini_api_key": "k" * 30}, "logo")
     assert len(tried) == len(gemini.IMAGE_MODELS)
 
@@ -250,3 +251,34 @@ def test_generate_image_returns_bytes(monkeypatch):
     monkeypatch.setattr(gemini, "_http_post", fake_post)
     assert gemini.generate_image({"gemini_api_key": "k" * 30}, "logo", "16:9") == (b"IMG", "image/png",
                                                                                   gemini.IMAGE_MODELS[0])
+
+
+def test_generate_image_paid_rate_limit_waits_and_retries(monkeypatch):
+    import base64
+
+    from zon7.providers import gemini
+
+    calls, slept = [], []
+
+    def fake_post(url, key, body, stream=False):
+        calls.append(url)
+        if len(calls) == 1:
+            raise gemini.GeminiError(429, "RESOURCE_EXHAUSTED",
+                                     'rate [{"@type": "RetryInfo", "retryDelay": "7s"}]')
+        return {"candidates": [{"content": {"parts": [{"inlineData": {
+            "mimeType": "image/png", "data": base64.b64encode(b"IMG").decode()}}]}}]}
+
+    monkeypatch.setattr(gemini, "_http_post", fake_post)
+    monkeypatch.setattr(gemini, "_sleep", slept.append)
+    assert gemini.generate_image({"gemini_api_key": "k" * 30}, "logo")[0] == b"IMG"
+    assert slept == [8.0] and len(calls) == 2
+
+
+def test_generate_image_paid_rate_limit_message(monkeypatch):
+    from zon7.common import AIError
+    from zon7.providers import gemini
+
+    monkeypatch.setattr(gemini, "_http_post", lambda *a, **k: (_ for _ in ()).throw(
+        gemini.GeminiError(429, "RESOURCE_EXHAUSTED", "rate limit")))
+    with pytest.raises(AIError, match="pullik tarif"):
+        gemini.generate_image({"gemini_api_key": "k" * 30}, "logo")
